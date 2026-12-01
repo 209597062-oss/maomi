@@ -3,60 +3,57 @@ package com.maomi.counter;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "maomi_daily_counter";
-    private static final String KEY_DATE = "date";
-    private static final String KEY_COUNT = "count";
+    private static final String KEY_TOTAL = "all_time_total";
     private SharedPreferences prefs;
-    private TextView countView;
-    private TextView dateView;
+    private TextView countView, dateView, totalView, weekView;
     private int count;
+    private final SimpleDateFormat dayFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+    private final SimpleDateFormat weekFormat = new SimpleDateFormat("M月d日 E", Locale.CHINA);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        loadTodayCount();
+        count = prefs.getInt(keyForDate(new Date()), 0);
         buildScreen();
-        refreshCount();
+        refreshScreen();
     }
 
-    private String today() {
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
+    private String keyForDate(Date date) {
+        return "day_" + dayFormat.format(date);
     }
 
-    private void loadTodayCount() {
-        if (!today().equals(prefs.getString(KEY_DATE, ""))) {
-            count = 0;
-            prefs.edit().putString(KEY_DATE, today()).putInt(KEY_COUNT, 0).apply();
-        } else {
-            count = prefs.getInt(KEY_COUNT, 0);
-        }
-    }
-
-    private void saveCount() {
-        prefs.edit().putString(KEY_DATE, today()).putInt(KEY_COUNT, count).apply();
+    private Date dateOffset(int offset) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.add(Calendar.DAY_OF_YEAR, offset);
+        return calendar.getTime();
     }
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private TextView makeText(String value, float size, int color) {
+    private TextView makeText(String value, float size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return view;
     }
 
@@ -65,84 +62,130 @@ public class MainActivity extends Activity {
                 height < 0 ? height : dp(height));
     }
 
+    private void addDivider(LinearLayout parent) {
+        TextView line = new TextView(this);
+        line.setBackgroundColor(Color.rgb(235, 239, 245));
+        parent.addView(line, lp(-1, 1));
+    }
+
     private void buildScreen() {
         int ink = Color.rgb(38, 45, 56);
         int muted = Color.rgb(117, 127, 140);
         int blue = Color.rgb(74, 112, 190);
+        int background = Color.rgb(244, 247, 252);
 
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(24), dp(34), dp(24), dp(24));
-        root.setBackgroundColor(Color.rgb(244, 247, 252));
+        root.setPadding(dp(22), dp(24), dp(22), dp(24));
+        root.setBackgroundColor(background);
+        scroll.addView(root);
 
-        TextView title = makeText("🐱 猫咪", 28, ink);
-        title.setTypeface(null, 1);
-        root.addView(title, lp(-1, 54));
-
-        dateView = makeText("", 14, muted);
-        root.addView(dateView, lp(-1, 34));
+        root.addView(makeText("🐱 猫咪", 29, ink, true), lp(-1, 52));
+        dateView = makeText("", 14, muted, false);
+        root.addView(dateView, lp(-1, 30));
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
         card.setBackgroundColor(Color.WHITE);
-        card.setPadding(dp(18), dp(24), dp(18), dp(24));
-        LinearLayout.LayoutParams cardLp = lp(-1, 250);
-        cardLp.topMargin = dp(36);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        LinearLayout.LayoutParams cardLp = lp(-1, 218);
+        cardLp.topMargin = dp(18);
         root.addView(card, cardLp);
 
-        card.addView(makeText("今日已完成", 17, muted), lp(-1, 34));
-        countView = makeText("0", 68, blue);
-        countView.setTypeface(null, 1);
-        card.addView(countView, lp(-1, 110));
-        card.addView(makeText("道题", 16, muted), lp(-1, 30));
+        card.addView(makeText("今日已完成", 16, muted, false), lp(-1, 30));
+        countView = makeText("0", 66, blue, true);
+        card.addView(countView, lp(-1, 100));
+        card.addView(makeText("道题", 15, muted, false), lp(-1, 26));
+
+        totalView = makeText("累计完成 0 道题", 16, ink, true);
+        LinearLayout.LayoutParams totalLp = lp(-1, 54);
+        totalLp.topMargin = dp(12);
+        root.addView(totalView, totalLp);
 
         Button add = new Button(this);
         add.setText("＋  做完一道题");
         add.setTextSize(18);
         LinearLayout.LayoutParams addLp = lp(-1, 58);
-        addLp.topMargin = dp(30);
+        addLp.topMargin = dp(12);
         root.addView(add, addLp);
         add.setOnClickListener(v -> {
             count++;
-            saveCount();
-            refreshCount();
+            prefs.edit().putInt(keyForDate(new Date()), count)
+                    .putInt(KEY_TOTAL, prefs.getInt(KEY_TOTAL, 0) + 1).apply();
+            refreshScreen();
         });
 
         Button subtract = new Button(this);
         subtract.setText("－  撤销一道");
-        LinearLayout.LayoutParams subLp = lp(-1, 52);
-        subLp.topMargin = dp(12);
+        LinearLayout.LayoutParams subLp = lp(-1, 50);
+        subLp.topMargin = dp(8);
         root.addView(subtract, subLp);
         subtract.setOnClickListener(v -> {
             if (count > 0) {
                 count--;
-                saveCount();
-                refreshCount();
+                prefs.edit().putInt(keyForDate(new Date()), count)
+                        .putInt(KEY_TOTAL, Math.max(0, prefs.getInt(KEY_TOTAL, 0) - 1)).apply();
+                refreshScreen();
             }
         });
 
         Button reset = new Button(this);
         reset.setText("重置今天的记录");
-        LinearLayout.LayoutParams resetLp = lp(-1, 48);
-        resetLp.topMargin = dp(8);
+        LinearLayout.LayoutParams resetLp = lp(-1, 46);
+        resetLp.topMargin = dp(6);
         root.addView(reset, resetLp);
-        reset.setOnClickListener(v -> {
-            count = 0;
-            saveCount();
-            refreshCount();
-        });
+        reset.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("重置今天的记录？")
+                .setMessage("今天已完成的 " + count + " 道题将从累计总数中扣除。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认重置", (dialog, which) -> {
+                    int total = Math.max(0, prefs.getInt(KEY_TOTAL, 0) - count);
+                    count = 0;
+                    prefs.edit().putInt(keyForDate(new Date()), 0).putInt(KEY_TOTAL, total).apply();
+                    refreshScreen();
+                }).show());
 
-        TextView tip = makeText("每天自动开启新的计数 · 记录保存在本机", 12, muted);
-        LinearLayout.LayoutParams tipLp = lp(-1, 54);
-        tipLp.topMargin = dp(18);
+        LinearLayout historyCard = new LinearLayout(this);
+        historyCard.setOrientation(LinearLayout.VERTICAL);
+        historyCard.setBackgroundColor(Color.WHITE);
+        historyCard.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams historyLp = lp(-1, -2);
+        historyLp.topMargin = dp(18);
+        root.addView(historyCard, historyLp);
+        historyCard.addView(makeText("最近 7 天", 17, ink, true), lp(-1, 38));
+        weekView = makeText("", 14, muted, false);
+        weekView.setGravity(Gravity.CENTER_VERTICAL);
+        weekView.setPadding(dp(8), dp(4), dp(8), dp(4));
+        historyCard.addView(weekView, lp(-1, -2));
+
+        TextView tip = makeText("数据仅保存在本机 · 每天自动分开记录", 12, muted, false);
+        LinearLayout.LayoutParams tipLp = lp(-1, 48);
+        tipLp.topMargin = dp(10);
         root.addView(tip, tipLp);
-        setContentView(root);
+        setContentView(scroll);
     }
 
-    private void refreshCount() {
+    private void refreshScreen() {
+        Date today = new Date();
+        count = prefs.getInt(keyForDate(today), 0);
         countView.setText(String.valueOf(count));
-        dateView.setText("今天 · " + today());
+        dateView.setText("今天 · " + dayFormat.format(today));
+        totalView.setText("累计完成 " + prefs.getInt(KEY_TOTAL, 0) + " 道题");
+
+        StringBuilder history = new StringBuilder();
+        int weekTotal = 0;
+        for (int i = -6; i <= 0; i++) {
+            Date date = dateOffset(i);
+            int value = prefs.getInt(keyForDate(date), 0);
+            weekTotal += value;
+            history.append(weekFormat.format(date)).append("     ")
+                    .append(value).append(" 道题");
+            if (i < 0) history.append("\n");
+        }
+        weekView.setText(history.toString() + "\n\n近 7 天合计：" + weekTotal + " 道");
     }
 }
