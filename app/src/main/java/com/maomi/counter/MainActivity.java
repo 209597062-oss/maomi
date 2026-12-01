@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<4;i++){final int index=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);
             TextView tx=center(icons[i]+"  "+names[i],13,i==0?blue:muted,true);pad(tx,5,12,5,12);
             if(i==0)tx.setBackground(shape(Color.rgb(237,243,255),16));
-            item.addView(tx);item.setOnClickListener(v->{for(int j=0;j<nav.getChildCount();j++){View child=nav.getChildAt(j).getChildAt(0);child.setBackgroundColor(Color.TRANSPARENT);((TextView)child).setTextColor(muted);}
+            item.addView(tx);item.setOnClickListener(v->{for(int j=0;j<nav.getChildCount();j++){TextView child=(TextView)((LinearLayout)nav.getChildAt(j)).getChildAt(0);child.setBackgroundColor(Color.TRANSPARENT);child.setTextColor(muted);}
                 tx.setTextColor(blue);tx.setBackground(shape(Color.rgb(237,243,255),16));
                 if(index==0)showToday();else if(index==1)showHistoryPage();else if(index==2)showStats();else showSettings();});
             nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
