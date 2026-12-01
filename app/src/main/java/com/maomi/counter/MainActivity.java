@@ -18,6 +18,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final String PREFS = "maomi_daily_counter";
     private static final String KEY_TOTAL = "all_time_total";
+    private static final String LEGACY_DATE = "date";
+    private static final String LEGACY_COUNT = "count";
     private SharedPreferences prefs;
     private TextView countView, dateView, totalView, weekView;
     private int count;
@@ -28,7 +30,13 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        count = prefs.getInt(keyForDate(new Date()), 0);
+        String todayKey = keyForDate(new Date());
+        if (!prefs.contains(todayKey) && dayFormat.format(new Date()).equals(prefs.getString(LEGACY_DATE, ""))) {
+            int previousCount = prefs.getInt(LEGACY_COUNT, 0);
+            prefs.edit().putInt(todayKey, previousCount)
+                    .putInt(KEY_TOTAL, Math.max(prefs.getInt(KEY_TOTAL, 0), previousCount)).apply();
+        }
+        count = prefs.getInt(todayKey, 0);
         buildScreen();
         refreshScreen();
     }
