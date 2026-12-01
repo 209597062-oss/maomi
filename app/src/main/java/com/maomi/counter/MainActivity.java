@@ -69,27 +69,89 @@ public class MainActivity extends Activity {
         if(!prefs.contains(goalKey(now)))prefs.edit().putInt(goalKey(now),prefs.getInt(GOAL,100)).apply();
         build();
     }
+    private int selectedTab=0;
+    private ScrollView pageScroll;
+    private LinearLayout navBar;
+    private TextView[] navLabels;
     private void build(){
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);
-        root=vertical();pad(root,16,16,16,18);scroll.addView(root);
-        LinearLayout top=horizontal();LinearLayout title=vertical();
-        title.addView(label("猫咪",27,ink,true));title.addView(label("今天的每一题，都算数。",13,muted,false));
+        root=vertical();
+        root.setBackgroundColor(bg);
+        pad(root,16,12,16,0);
+
+        // Header stays in place while the page content scrolls.
+        LinearLayout top=horizontal();
+        LinearLayout title=vertical();
+        title.addView(label("猫咪",26,ink,true));
+        title.addView(label("今天的每一题，都算数。",12,muted,false));
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView cat=center("🐱",24,ink,false);cat.setBackground(shape(Color.WHITE,28));top.addView(cat,lp(50,50));
-        root.addView(top);gap(root,18);
-        content=vertical();root.addView(content,new LinearLayout.LayoutParams(-1,-2));showToday();
-        LinearLayout nav=horizontal();nav.setBackground(shape(Color.WHITE,22));pad(nav,5,6,5,6);
-        String[] names={"今日","历史","统计","设置"};String[] icons={"⌂","▦","◔","⚙"};
-        for(int i=0;i<4;i++){final int index=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);
-            TextView tx=center(icons[i]+"  "+names[i],13,i==0?blue:muted,true);pad(tx,5,12,5,12);
-            if(i==0)tx.setBackground(shape(Color.rgb(237,243,255),16));
-            item.addView(tx);item.setOnClickListener(v->{for(int j=0;j<nav.getChildCount();j++){TextView child=(TextView)((LinearLayout)nav.getChildAt(j)).getChildAt(0);child.setBackgroundColor(Color.TRANSPARENT);child.setTextColor(muted);}
-                tx.setTextColor(blue);tx.setBackground(shape(Color.rgb(237,243,255),16));
-                if(index==0)showToday();else if(index==1)showHistoryPage();else if(index==2)showStats();else showSettings();});
-            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+        TextView cat=center("🐱",23,ink,false);
+        cat.setBackground(shape(Color.WHITE,25));
+        top.addView(cat,lp(46,46));
+        root.addView(top);
+        gap(root,10);
+
+        // Only this middle area changes between tabs; bottom navigation is fixed.
+        pageScroll=new ScrollView(this);
+        pageScroll.setFillViewport(true);
+        pageScroll.setClipToPadding(false);
+        pageScroll.setVerticalScrollBarEnabled(false);
+        pageScroll.setBackgroundColor(Color.TRANSPARENT);
+        content=vertical();
+        pad(content,0,8,0,16);
+        pageScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        root.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
+
+        navBar=horizontal();
+        navBar.setGravity(Gravity.CENTER);
+        navBar.setBackground(shape(Color.WHITE,20));
+        navBar.setElevation(dp(8));
+        pad(navBar,5,5,5,5);
+        String[] names={"今日","历史","统计","设置"};
+        String[] icons={"⌂","▦","◔","⚙"};
+        navLabels=new TextView[4];
+        for(int i=0;i<4;i++){
+            final int index=i;
+            LinearLayout item=vertical();
+            item.setGravity(Gravity.CENTER);
+            TextView tx=center(icons[i]+"  "+names[i],13,muted,true);
+            tx.setSingleLine(true);
+            tx.setGravity(Gravity.CENTER);
+            pad(tx,4,10,4,10);
+            navLabels[i]=tx;
+            item.addView(tx,lp(-1,42));
+            item.setOnClickListener(v->switchTab(index));
+            navBar.addView(item,new LinearLayout.LayoutParams(0,dp(46),1));
         }
-        LinearLayout.LayoutParams np=lp(-1,-2);np.topMargin=dp(14);root.addView(nav,np);
-        setContentView(scroll);
+        LinearLayout.LayoutParams navParams=lp(-1,56);
+        navParams.topMargin=dp(8);
+        navParams.bottomMargin=dp(8);
+        root.addView(navBar,navParams);
+        setContentView(root);
+        showToday();
+        updateTabStyle();
+    }
+    private void switchTab(int index){
+        if(index==selectedTab)return;
+        selectedTab=index;
+        updateTabStyle();
+        content.animate().cancel();
+        content.setAlpha(0f);
+        content.setTranslationY(dp(5));
+        if(index==0)showToday();
+        else if(index==1)showHistoryPage();
+        else if(index==2)showStats();
+        else showSettings();
+        content.animate().alpha(1f).translationY(0).setDuration(170).start();
+        pageScroll.scrollTo(0,0);
+    }
+    private void updateTabStyle(){
+        if(navLabels==null)return;
+        for(int i=0;i<navLabels.length;i++){
+            TextView t=navLabels[i];
+            boolean active=i==selectedTab;
+            t.setTextColor(active?blue:muted);
+            t.setBackground(active?shape(Color.rgb(237,243,255),14):shape(Color.TRANSPARENT,14));
+        }
     }
     private void section(String s){content.addView(label(s,18,ink,true));gap(content,10);}
     private void showToday(){
