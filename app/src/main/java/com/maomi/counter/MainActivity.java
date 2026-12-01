@@ -1,8 +1,8 @@
 package com.maomi.counter;
 
 import android.app.Activity;
-import android.app.DatePickerDialog;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -22,36 +22,42 @@ public class MainActivity extends Activity {
     private static final String PREFS="maomi_daily_counter", TOTAL="all_time_total", GOAL="daily_goal";
     private SharedPreferences prefs;
     private LinearLayout root, content;
-    private TextView countView, goalText, streakText, totalText, weekText;
-    private RingView ring;
     private final SimpleDateFormat keyFmt=new SimpleDateFormat("yyyy-MM-dd",Locale.getDefault());
     private final SimpleDateFormat titleFmt=new SimpleDateFormat("M月d日 E",Locale.CHINA);
-    private int blue=Color.rgb(65,119,230), ink=Color.rgb(30,39,54), muted=Color.rgb(139,148,163);
-    private int bg=Color.rgb(246,247,251), cardColor=Color.WHITE;
-
+    private final int blue=Color.rgb(57,112,232), green=Color.rgb(35,163,112), red=Color.rgb(226,86,92);
+    private final int ink=Color.rgb(29,38,53), muted=Color.rgb(132,143,160), bg=Color.rgb(246,247,251);
     private String dayKey(Date d){return "day_"+keyFmt.format(d);}
+    private String correctKey(Date d){return "correct_"+keyFmt.format(d);}
+    private String wrongKey(Date d){return "wrong_"+keyFmt.format(d);}
     private String goalKey(Date d){return "goal_"+keyFmt.format(d);}
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String s,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
+        t.setIncludeFontPadding(true);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
     }
+    private TextView center(String s,int size,int color,boolean bold){TextView t=label(s,size,color,bold);t.setGravity(Gravity.CENTER);return t;}
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
-    private LinearLayout.LayoutParams params(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
-    private void pad(View v,int l,int t,int r,int b){v.setPadding(dp(l),dp(t),dp(r),dp(b));}
-    private TextView centered(String s,int size,int color,boolean bold){TextView t=label(s,size,color,bold);t.setGravity(Gravity.CENTER);return t;}
-    private TextView pill(String s,Runnable action){
-        TextView t=centered(s,14,blue,true);t.setBackground(shape(Color.rgb(237,243,255),22));pad(t,16,10,16,10);
-        t.setOnClickListener(v->action.run());return t;
-    }
-    private LinearLayout card(){
-        LinearLayout c=vertical();c.setBackground(shape(cardColor,24));pad(c,20,18,20,18);
-        c.setElevation(dp(2));return c;
+    private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
+    private void pad(View v,int a,int b,int c,int d){v.setPadding(dp(a),dp(b),dp(c),dp(d));}
+    private void gap(LinearLayout p,int h){p.addView(new View(this),lp(1,h));}
+    private LinearLayout card(){LinearLayout c=vertical();c.setBackground(shape(Color.WHITE,22));pad(c,18,16,18,16);c.setElevation(dp(1));return c;}
+    private int legacy(Date d){return prefs.getInt(dayKey(d),0);}
+    private int correct(Date d){return prefs.getInt(correctKey(d),0);}
+    private int wrong(Date d){return prefs.getInt(wrongKey(d),0);}
+    private int totalToday(Date d){return legacy(d)+correct(d)+wrong(d);}
+    private int target(Date d){return prefs.getInt(goalKey(d),prefs.getInt(GOAL,100));}
+    private void saveBatch(int c,int w){
+        if(c<0||w<0||c+w<=0||c+w>1000000){toast("请检查正确和错误数量");return;}
+        Date d=new Date();
+        prefs.edit().putInt(correctKey(d),correct(d)+c).putInt(wrongKey(d),wrong(d)+w)
+            .putInt(TOTAL,prefs.getInt(TOTAL,0)+c+w).apply();
+        showToday();
     }
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(Color.WHITE);
+        super.onCreate(b);
+        getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
         Date now=new Date();String old=prefs.getString("date","");
@@ -65,125 +71,149 @@ public class MainActivity extends Activity {
     }
     private void build(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);
-        root=vertical();pad(root,20,18,20,22);scroll.addView(root);
-        LinearLayout top=horizontal();
-        LinearLayout heading=vertical();TextView brand=label("猫咪",28,ink,true);TextView sub=label("把每一次努力，都认真记录。",13,muted,false);
-        heading.addView(brand);heading.addView(sub);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        TextView avatar=centered("🐱",25,ink,false);avatar.setBackground(shape(Color.WHITE,30));avatar.setElevation(dp(1));top.addView(avatar,params(52,52));
-        root.addView(top);space(root,20);
+        root=vertical();pad(root,16,16,16,18);scroll.addView(root);
+        LinearLayout top=horizontal();LinearLayout title=vertical();
+        title.addView(label("猫咪",27,ink,true));title.addView(label("今天的每一题，都算数。",13,muted,false));
+        top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView cat=center("🐱",24,ink,false);cat.setBackground(shape(Color.WHITE,28));top.addView(cat,lp(50,50));
+        root.addView(top);gap(root,18);
         content=vertical();root.addView(content,new LinearLayout.LayoutParams(-1,-2));showToday();
-        LinearLayout nav=horizontal();nav.setBackground(shape(Color.WHITE,24));pad(nav,8,8,8,8);
-        String[] tabs={"今日","历史","统计","设置"};String[] icons={"⌂","▦","◔","⚙"};
-        for(int i=0;i<tabs.length;i++){final int index=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);
-            TextView tx=centered(icons[i]+"  "+tabs[i],13,i==0?blue:muted,true);
-            if(i==0)tx.setBackground(shape(Color.rgb(237,243,255),18));pad(tx,8,12,8,12);
-            item.addView(tx);item.setOnClickListener(v->{for(int j=0;j<nav.getChildCount();j++)nav.getChildAt(j).setBackgroundColor(Color.TRANSPARENT);tx.setTextColor(blue);if(index==0)showToday();if(index==1)showHistoryPage();if(index==2)showStats();if(index==3)showSettings();});
-            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));}
-        LinearLayout.LayoutParams np=params(-1,-2);np.topMargin=dp(16);root.addView(nav,np);
+        LinearLayout nav=horizontal();nav.setBackground(shape(Color.WHITE,22));pad(nav,5,6,5,6);
+        String[] names={"今日","历史","统计","设置"};String[] icons={"⌂","▦","◔","⚙"};
+        for(int i=0;i<4;i++){final int index=i;LinearLayout item=vertical();item.setGravity(Gravity.CENTER);
+            TextView tx=center(icons[i]+"  "+names[i],13,i==0?blue:muted,true);pad(tx,5,12,5,12);
+            if(i==0)tx.setBackground(shape(Color.rgb(237,243,255),16));
+            item.addView(tx);item.setOnClickListener(v->{for(int j=0;j<nav.getChildCount();j++){View child=nav.getChildAt(j).getChildAt(0);child.setBackgroundColor(Color.TRANSPARENT);((TextView)child).setTextColor(muted);}
+                tx.setTextColor(blue);tx.setBackground(shape(Color.rgb(237,243,255),16));
+                if(index==0)showToday();else if(index==1)showHistoryPage();else if(index==2)showStats();else showSettings();});
+            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        LinearLayout.LayoutParams np=lp(-1,-2);np.topMargin=dp(14);root.addView(nav,np);
         setContentView(scroll);
     }
-    private void space(LinearLayout p,int h){View v=new View(this);p.addView(v,params(1,h));}
-    private void sectionTitle(String s,String right,Runnable action){
-        LinearLayout row=horizontal();TextView t=label(s,18,ink,true);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-        if(right!=null){TextView r=label(right,13,blue,true);row.addView(r);r.setOnClickListener(v->action.run());}
-        content.addView(row);space(content,10);
-    }
+    private void section(String s){content.addView(label(s,18,ink,true));gap(content,10);}
     private void showToday(){
-        content.removeAllViews();Date today=new Date();int n=prefs.getInt(dayKey(today),0),goal=prefs.getInt(goalKey(today),prefs.getInt(GOAL,100));
-        int pct=Math.min(100,Math.round(n*100f/Math.max(1,goal)));
-        TextView date=label(titleFmt.format(today)+" · 今日",14,muted,true);content.addView(date);space(content,12);
+        content.removeAllViews();Date today=new Date();
+        int total=totalToday(today),c=correct(today),w=wrong(today),legacy=legacy(today),goal=target(today);
+        int rate=(c+w)==0?0:Math.round(c*100f/(c+w));
+        content.addView(label(titleFmt.format(today)+" · 今日",14,muted,true));gap(content,12);
         LinearLayout hero=card();hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView cap=centered("今日已完成",15,muted,true);hero.addView(cap);space(hero,4);
-        countView=centered(String.valueOf(n),58,ink,true);hero.addView(countView);
-        hero.addView(centered("道题",14,muted,false));space(hero,12);
-        ring=new RingView(this,pct);hero.addView(ring,params(132,132));space(hero,8);
-        goalText=centered("目标 "+goal+" 道 · 完成 "+pct+"%",14,muted,true);hero.addView(goalText);
-        LinearLayout.LayoutParams hp=params(-1,-2);content.addView(hero,hp);space(content,16);
-        sectionTitle("快速记录","自定义数量",()->showAddDialog());
-        LinearLayout quick=horizontal();
-        int[] vals={10,20,50,100};
-        for(int v:vals){TextView q=pill("+"+v,()->addCount(v));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(0,dp(46),1);qp.setMargins(dp(3),0,dp(3),0);quick.addView(q,qp);}
-        content.addView(quick);space(content,9);
-        TextView custom=pill("＋ 输入本次完成题数",()->showAddDialog());content.addView(custom,params(-1,48));space(content,8);
-        LinearLayout actions=horizontal();
-        TextView undo=pill("撤销 1 道",()->addCount(-1));TextView batch=pill("批量录入",()->showAddDialog());
-        actions.addView(undo,new LinearLayout.LayoutParams(0,dp(44),1));actions.addView(batch,new LinearLayout.LayoutParams(0,dp(44),1));content.addView(actions);space(content,18);
-        sectionTitle("学习概览",null,null);
-        LinearLayout stats=horizontal();
-        stats.addView(metric("🔥",String.valueOf(streak()),"连续学习天"),new LinearLayout.LayoutParams(0,dp(104),1));
-        stats.addView(metric("🏆",String.valueOf(prefs.getInt(TOTAL,0)),"累计完成题数"),new LinearLayout.LayoutParams(0,dp(104),1));
-        content.addView(stats);space(content,18);
-        sectionTitle("最近 7 天","查看全部",()->showHistoryPage());
-        LinearLayout week=card();weekText=label(weekSummary(),14,muted,false);weekText.setLineSpacing(dp(5),1f);week.addView(weekText);content.addView(week);
-        TextView foot=centered("数据仅保存在本机 · 无需联网",12,muted,false);content.addView(foot,params(-1,44));
+        hero.addView(center("今日一共做了",14,muted,true));gap(hero,2);
+        hero.addView(center(String.valueOf(total),58,ink,true));
+        hero.addView(center("道题",15,muted,false));gap(hero,12);
+        Ring ring=new Ring(this,Math.min(100,Math.round(total*100f/Math.max(1,goal))));
+        hero.addView(ring,lp(116,116));gap(hero,7);
+        hero.addView(center("每日目标 "+goal+" 道 · 已完成 "+Math.min(100,Math.round(total*100f/Math.max(1,goal)))+"%",13,muted,true));
+        content.addView(hero);gap(content,14);
+        LinearLayout pair=horizontal();
+        pair.addView(scoreCard("✓  正确",c,green),new LinearLayout.LayoutParams(0,dp(104),1));
+        View spacer=new View(this);pair.addView(spacer,lp(10,1));
+        pair.addView(scoreCard("✕  错误",w,red),new LinearLayout.LayoutParams(0,dp(104),1));
+        content.addView(pair);gap(content,10);
+        LinearLayout rateCard=horizontal();rateCard.setBackground(shape(Color.WHITE,18));pad(rateCard,16,13,16,13);
+        rateCard.addView(label("本次记录正确率",14,muted,false),new LinearLayout.LayoutParams(0,-2,1));
+        rateCard.addView(label(rate+"%",22,rate>=80?green:blue,true));content.addView(rateCard);
+        if(legacy>0){gap(content,8);TextView old=label("旧版历史记录："+legacy+" 道（未区分对错，已保留）",12,muted,false);content.addView(old);}
+        gap(content,18);section("批量录入");
+        TextView explain=label("做完一批题后，分别填写正确和错误数量。",13,muted,false);content.addView(explain);gap(content,10);
+        TextView batch=button("＋ 录入这一批题目",blue,Color.WHITE,()->showBatchDialog());content.addView(batch,lp(-1,54));gap(content,10);
+        LinearLayout presets=horizontal();
+        TextView p1=button("正确 +10",green,Color.WHITE,()->saveBatch(10,0));
+        TextView p2=button("错误 +10",red,Color.WHITE,()->saveBatch(0,10));
+        presets.addView(p1,new LinearLayout.LayoutParams(0,dp(44),1));View sp=new View(this);presets.addView(sp,lp(10,1));presets.addView(p2,new LinearLayout.LayoutParams(0,dp(44),1));
+        content.addView(presets);gap(content,18);
+        section("学习概览");
+        LinearLayout summary=horizontal();
+        summary.addView(metric(String.valueOf(streak()),"连续学习天"),new LinearLayout.LayoutParams(0,dp(88),1));
+        View sp2=new View(this);summary.addView(sp2,lp(10,1));
+        summary.addView(metric(String.valueOf(prefs.getInt(TOTAL,0)),"累计新增题数"),new LinearLayout.LayoutParams(0,dp(88),1));
+        content.addView(summary);gap(content,16);
+        section("最近 7 天");
+        LinearLayout week=card();week.addView(label(weekSummary(),13,muted,false));content.addView(week);
+        content.addView(center("数据保存在本机 · 无需联网",11,muted,false),lp(-1,42));
     }
-    private LinearLayout metric(String emoji,String value,String caption){
-        LinearLayout c=card();c.setGravity(Gravity.CENTER);TextView e=centered(emoji,19,ink,false);c.addView(e);
-        TextView v=centered(value,25,ink,true);c.addView(v);c.addView(centered(caption,12,muted,false));return c;
+    private LinearLayout scoreCard(String title,int value,int color){
+        LinearLayout c=card();c.setGravity(Gravity.CENTER);c.addView(center(title,14,color,true));gap(c,4);c.addView(center(String.valueOf(value),30,ink,true));return c;
+    }
+    private LinearLayout metric(String value,String caption){LinearLayout c=card();c.setGravity(Gravity.CENTER);c.addView(center(value,24,ink,true));c.addView(center(caption,12,muted,false));return c;}
+    private TextView button(String s,int color,int textColor,Runnable action){
+        TextView t=center(s,15,textColor,true);t.setBackground(shape(color,16));t.setOnClickListener(v->action.run());return t;
     }
     private String weekSummary(){
         StringBuilder b=new StringBuilder();Calendar c=Calendar.getInstance();c.add(Calendar.DAY_OF_YEAR,-6);int sum=0;
-        for(int i=0;i<7;i++){Date d=c.getTime();int x=prefs.getInt(dayKey(d),0);sum+=x;
-            b.append(titleFmt.format(d)).append("     ").append(x).append(" 道");if(i<6)b.append("\n");c.add(Calendar.DAY_OF_YEAR,1);}
+        for(int i=0;i<7;i++){Date d=c.getTime();int n=totalToday(d);sum+=n;
+            b.append(titleFmt.format(d)).append("    ").append(n).append(" 道  (对 ").append(correct(d)).append(" / 错 ").append(wrong(d)).append(")");
+            if(i<6)b.append("\n");c.add(Calendar.DAY_OF_YEAR,1);}
         return b+"\n\n近 7 天合计："+sum+" 道";
     }
-    private int streak(){Calendar c=Calendar.getInstance();if(prefs.getInt(dayKey(c.getTime()),0)==0)c.add(Calendar.DAY_OF_YEAR,-1);int x=0;
-        while(prefs.getInt(dayKey(c.getTime()),0)>0&&x<36500){x++;c.add(Calendar.DAY_OF_YEAR,-1);}return x;}
-    private void addCount(int delta){
-        Date d=new Date();int old=prefs.getInt(dayKey(d),0);int actual=delta<0?-Math.min(old,-delta):delta;
-        if(actual==0)return;int updated=old+actual;
-        prefs.edit().putInt(dayKey(d),updated).putInt(TOTAL,Math.max(0,prefs.getInt(TOTAL,0)+actual)).apply();showToday();
-    }
-    private void showAddDialog(){
-        EditText input=new EditText(this);input.setSingleLine(true);input.setText("100");input.setSelectAllOnFocus(true);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER);input.setTextSize(24);input.setGravity(Gravity.CENTER);
-        LinearLayout box=vertical();pad(box,22,8,22,4);box.addView(centered("输入这一次完成的题数",14,muted,false));box.addView(input,params(-1,62));
-        new AlertDialog.Builder(this).setTitle("批量记录").setView(box).setNegativeButton("取消",null)
-            .setPositiveButton("确认添加",(d,w)->{try{int v=Integer.parseInt(input.getText().toString().trim());if(v>0&&v<=100000)addCount(v);else toast("请输入 1 到 100000 的整数");}catch(Exception e){toast("请输入有效题数");}}).show();
+    private int streak(){Calendar c=Calendar.getInstance();if(totalToday(c.getTime())==0)c.add(Calendar.DAY_OF_YEAR,-1);int x=0;
+        while(totalToday(c.getTime())>0&&x<36500){x++;c.add(Calendar.DAY_OF_YEAR,-1);}return x;}
+    private void showBatchDialog(){
+        EditText right=new EditText(this),wrongInput=new EditText(this);
+        right.setInputType(InputType.TYPE_CLASS_NUMBER);wrongInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        right.setSingleLine(true);wrongInput.setSingleLine(true);right.setText("0");wrongInput.setText("0");
+        right.setTextSize(20);wrongInput.setTextSize(20);right.setGravity(Gravity.CENTER);wrongInput.setGravity(Gravity.CENTER);
+        LinearLayout box=vertical();pad(box,20,4,20,4);
+        box.addView(label("正确数量",14,green,true));box.addView(right,lp(-1,54));gap(box,8);
+        box.addView(label("错误数量",14,red,true));box.addView(wrongInput,lp(-1,54));
+        TextView tip=center("例如：正确 75，错误 25 = 共 100 道",12,muted,false);box.addView(tip,lp(-1,38));
+        new AlertDialog.Builder(this).setTitle("批量录入").setView(box).setNegativeButton("取消",null)
+            .setPositiveButton("保存记录",(d,which)->{try{int a=Integer.parseInt(right.getText().toString().trim());int b=Integer.parseInt(wrongInput.getText().toString().trim());saveBatch(a,b);}catch(Exception e){toast("请输入有效的整数");}}).show();
     }
     private void showHistoryPage(){
-        content.removeAllViews();sectionTitle("刷题日历",null,null);
-        TextView hint=label("选择日期，查看当天完成情况",14,muted,false);content.addView(hint);space(content,12);
-        TextView pick=pill("选择日期",()->pickDate());content.addView(pick,params(-1,50));space(content,16);
-        LinearLayout c=card();c.addView(label("最近 30 天",18,ink,true));space(c,10);
+        content.removeAllViews();section("历史记录");
+        TextView hint=label("每天的总题数、正确数、错误数和正确率",13,muted,false);content.addView(hint);gap(content,12);
+        TextView pick=button("选择日期查看详情",blue,Color.WHITE,()->pickDate());content.addView(pick,lp(-1,48));gap(content,14);
+        LinearLayout box=card();box.addView(label("最近 30 天",17,ink,true));gap(box,10);
         Calendar cal=Calendar.getInstance();cal.add(Calendar.DAY_OF_YEAR,-29);int sum=0;
-        for(int i=0;i<30;i++){Date d=cal.getTime();int v=prefs.getInt(dayKey(d),0);sum+=v;
-            LinearLayout row=horizontal();row.addView(label(titleFmt.format(d),13,muted,false),new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(label(v+" 道",14,v>0?blue:muted,true));c.addView(row);space(c,7);cal.add(Calendar.DAY_OF_YEAR,1);}
-        c.addView(label("近 30 天合计："+sum+" 道",15,ink,true));content.addView(c);
+        for(int i=0;i<30;i++){Date d=cal.getTime();int n=totalToday(d),c=correct(d),w=wrong(d);sum+=n;
+            LinearLayout row=vertical();TextView first=label(titleFmt.format(d)+"     "+n+" 道",14,ink,true);row.addView(first);
+            String detail="正确 "+c+" · 错误 "+w+(n>0&&c+w>0?" · 正确率 "+Math.round(c*100f/(c+w))+"%":"");
+            row.addView(label(detail,12,muted,false));box.addView(row);gap(box,9);cal.add(Calendar.DAY_OF_YEAR,1);}
+        box.addView(label("近 30 天合计："+sum+" 道",15,blue,true));content.addView(box);
     }
-    private void pickDate(){Calendar c=Calendar.getInstance();DatePickerDialog p=new DatePickerDialog(this,(v,y,m,d)->{
-        Calendar x=Calendar.getInstance();x.set(y,m,d,12,0,0);Date date=x.getTime();int done=prefs.getInt(dayKey(date),0);
-        int goal=prefs.getInt(goalKey(date),prefs.getInt(GOAL,100));int rate=Math.min(100,Math.round(done*100f/Math.max(1,goal)));
-        new AlertDialog.Builder(this).setTitle(keyFmt.format(date)).setMessage("完成题数："+done+" 道\n每日目标："+goal+" 道\n完成率："+rate+"%\n"+(done>=goal?"已达成目标 🎉":"未达成目标"))
-            .setPositiveButton("关闭",null).show();},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));
-        p.getDatePicker().setMaxDate(System.currentTimeMillis());p.show();}
+    private void pickDate(){
+        Calendar c=Calendar.getInstance();new DatePickerDialog(this,(v,y,m,d)->{
+            Calendar x=Calendar.getInstance();x.set(y,m,d,12,0,0);Date date=x.getTime();
+            int n=totalToday(date),a=correct(date),b=wrong(date),old=legacy(date),g=target(date);
+            int rate=a+b==0?0:Math.round(a*100f/(a+b));
+            String msg="总题数："+n+" 道\n正确："+a+" 道\n错误："+b+" 道\n正确率："+rate+"%\n每日目标："+g+" 道";
+            if(old>0)msg+="\n旧版未分类记录："+old+" 道";
+            new AlertDialog.Builder(this).setTitle(keyFmt.format(date)).setMessage(msg).setPositiveButton("关闭",null).show();
+        },c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();
+    }
     private void showStats(){
-        content.removeAllViews();sectionTitle("学习统计",null,null);
-        Calendar c=Calendar.getInstance();int week=0,month=0,best=0,days=0;Calendar start=(Calendar)c.clone();start.add(Calendar.DAY_OF_YEAR,-6);
-        for(int i=0;i<365;i++){Date d=c.getTime();int n=prefs.getInt(dayKey(d),0);if(i<7)week+=n;if(i<30)month+=n;if(n>0)days++;best=Math.max(best,n);c.add(Calendar.DAY_OF_YEAR,-1);}
-        LinearLayout a=card();a.addView(statRow("近 7 天完成",week+" 道"));a.addView(statRow("近 30 天完成",month+" 道"));
-        a.addView(statRow("近一年有记录天数",days+" 天"));a.addView(statRow("单日最高记录",best+" 道"));a.addView(statRow("累计完成",prefs.getInt(TOTAL,0)+" 道"));content.addView(a);
+        content.removeAllViews();section("学习统计");
+        Calendar c=Calendar.getInstance();int week=0,month=0,best=0,days=0,allC=0,allW=0;
+        for(int i=0;i<365;i++){Date d=c.getTime();int n=totalToday(d);if(i<7)week+=n;if(i<30)month+=n;if(n>0)days++;best=Math.max(best,n);allC+=correct(d);allW+=wrong(d);c.add(Calendar.DAY_OF_YEAR,-1);}
+        LinearLayout box=card();
+        box.addView(statRow("近 7 天完成",week+" 道"));box.addView(statRow("近 30 天完成",month+" 道"));
+        box.addView(statRow("近一年有记录天数",days+" 天"));box.addView(statRow("单日最高记录",best+" 道"));
+        box.addView(statRow("近一年正确题数",allC+" 道"));box.addView(statRow("近一年错误题数",allW+" 道"));
+        box.addView(statRow("累计新增题数",prefs.getInt(TOTAL,0)+" 道"));content.addView(box);
+        gap(content,12);content.addView(label("提示：旧版数据没有正确/错误分类，因此不会被擅自算入正确率。",12,muted,false));
     }
-    private View statRow(String left,String right){LinearLayout r=horizontal();TextView l=label(left,14,muted,false);r.addView(l,new LinearLayout.LayoutParams(0,dp(42),1));r.addView(label(right,16,ink,true));return r;}
+    private View statRow(String left,String right){LinearLayout r=horizontal();TextView l=label(left,14,muted,false);r.addView(l,new LinearLayout.LayoutParams(0,dp(42),1));r.addView(label(right,15,ink,true));return r;}
     private void showSettings(){
-        content.removeAllViews();sectionTitle("设置",null,null);
-        LinearLayout c=card();c.addView(statRow("每日刷题目标",prefs.getInt(GOAL,100)+" 道"));
-        TextView goal=pill("修改每日目标",()->{
+        content.removeAllViews();section("设置");
+        LinearLayout box=card();box.addView(statRow("每日刷题目标",prefs.getInt(GOAL,100)+" 道"));
+        TextView goal=button("修改每日目标",blue,Color.WHITE,()->{
             EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_NUMBER);e.setText(String.valueOf(prefs.getInt(GOAL,100)));
-            new AlertDialog.Builder(this).setTitle("每日目标").setView(e).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{try{int v=Integer.parseInt(e.getText().toString());if(v>0&&v<=100000){prefs.edit().putInt(GOAL,v).putInt(goalKey(new Date()),v).apply();showSettings();}}catch(Exception ex){toast("请输入有效目标");}}).show();
-        });c.addView(goal,params(-1,46));content.addView(c);space(content,12);
-        TextView reset=pill("重置今天的记录",()->new AlertDialog.Builder(this).setTitle("确定重置？").setMessage("今天的记录将从累计题数中扣除。").setNegativeButton("取消",null).setPositiveButton("重置",(d,w)->{int n=prefs.getInt(dayKey(new Date()),0);prefs.edit().putInt(dayKey(new Date()),0).putInt(TOTAL,Math.max(0,prefs.getInt(TOTAL,0)-n)).apply();showSettings();}).show());
-        content.addView(reset,params(-1,46));
+            new AlertDialog.Builder(this).setTitle("每日目标").setView(e).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{try{int v=Integer.parseInt(e.getText().toString());if(v>0&&v<=100000){prefs.edit().putInt(GOAL,v).putInt(goalKey(new Date()),v).apply();showSettings();}else toast("请输入合理的目标");}catch(Exception ex){toast("请输入有效目标");}}).show();
+        });box.addView(goal,lp(-1,46));content.addView(box);gap(content,12);
+        TextView reset=button("重置今天的记录",red,Color.WHITE,()->new AlertDialog.Builder(this).setTitle("确定重置今天？")
+            .setMessage("今天的正确数和错误数都会清零，并从累计新增题数中扣除。旧版未分类记录会保留。")
+            .setNegativeButton("取消",null).setPositiveButton("重置",(d,w)->{Date now=new Date();int n=correct(now)+wrong(now);prefs.edit().putInt(correctKey(now),0).putInt(wrongKey(now),0).putInt(TOTAL,Math.max(0,prefs.getInt(TOTAL,0)-n)).apply();showSettings();}).show());
+        content.addView(reset,lp(-1,48));
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
-    private class RingView extends View{
-        Paint p=new Paint(3);int percent;RingView(Activity a,int v){super(a);percent=v;}
+    private class Ring extends View{
+        Paint p=new Paint(3);int percent;Ring(Activity a,int v){super(a);percent=v;}
         protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2,cy=h/2,r=Math.min(w,h)*.39f;
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(11));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(Color.rgb(235,239,247));c.drawCircle(cx,cy,r,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(10));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(Color.rgb(235,239,247));c.drawCircle(cx,cy,r,p);
             p.setColor(blue);c.drawArc(new RectF(cx-r,cy-r,cx+r,cy+r),-90,percent*3.6f,false,p);
-            p.setStyle(Paint.Style.FILL);p.setColor(ink);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(27));c.drawText(percent+"%",cx,cy+dp(9),p);
-            p.setColor(muted);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(10));c.drawText("目标完成率",cx,cy+dp(27),p);
+            p.setStyle(Paint.Style.FILL);p.setColor(ink);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(dp(25));c.drawText(percent+"%",cx,cy+dp(8),p);
+            p.setColor(muted);p.setTypeface(Typeface.DEFAULT);p.setTextSize(dp(10));c.drawText("目标完成率",cx,cy+dp(25),p);
         }
     }
 }
