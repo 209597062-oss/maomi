@@ -3,7 +3,11 @@ name: Build Android APK
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -29,9 +33,29 @@ jobs:
           gradle-version: '8.9'
           arguments: assembleDebug
 
-      - name: Upload APK
+      - name: Prepare versioned APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: cp app/build/outputs/apk/debug/app-debug.apk "maomi-${GITHUB_REF_NAME}-debug.apk"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: maomi-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish test release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "猫咪·刷题日记 ${{ github.ref_name }}（测试版）"
+          body: |
+            本版本由 GitHub Actions 自动构建。
+
+            - 安装包类型：Debug APK（测试构建）
+            - 请先在 Android 设备上安装并验证功能。
+            - 尚未完成正式签名与完整发布验收，不代表稳定正式版。
+          files: maomi-${{ github.ref_name }}-debug.apk
+          prerelease: true
+          generate_release_notes: true
