@@ -30,6 +30,16 @@ public class MainActivity extends Activity {
     private String correctKey(Date d){return "correct_"+keyFmt.format(d);}
     private String wrongKey(Date d){return "wrong_"+keyFmt.format(d);}
     private String goalKey(Date d){return "goal_"+keyFmt.format(d);}
+    private static final String[] SUBJECTS={"基础知识","相关专业知识","专业知识","专业实践能力"};
+    private String subjectCorrectKey(int subject,Date d){return "subject_"+subject+"_correct_"+keyFmt.format(d);}
+    private String subjectWrongKey(int subject,Date d){return "subject_"+subject+"_wrong_"+keyFmt.format(d);}
+    private int subjectCorrect(int subject,Date d){return prefs.getInt(subjectCorrectKey(subject,d),0);}
+    private int subjectWrong(int subject,Date d){return prefs.getInt(subjectWrongKey(subject,d),0);}
+    private int subjectTotal(int subject){
+        int sum=0;Calendar cal=Calendar.getInstance();
+        for(int i=0;i<36500;i++){Date d=cal.getTime();sum+=subjectCorrect(subject,d)+subjectWrong(subject,d);cal.add(Calendar.DAY_OF_YEAR,-1);}
+        return sum;
+    }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
     private TextView label(String s,int size,int color,boolean bold){
@@ -48,11 +58,19 @@ public class MainActivity extends Activity {
     private int wrong(Date d){return prefs.getInt(wrongKey(d),0);}
     private int totalToday(Date d){return legacy(d)+correct(d)+wrong(d);}
     private int target(Date d){return prefs.getInt(goalKey(d),prefs.getInt(GOAL,100));}
-    private void saveBatch(int c,int w){
-        if(c<0||w<0||c+w<=0||c+w>1000000){toast("请检查正确和错误数量");return;}
+    private void saveBatch(int c,int w){saveBatch(c,w,-1);}
+    private void saveBatch(int c,int w,int subject){
+        long batch=(long)c+(long)w;
+        if(c<0||w<0||batch<=0||batch>1000000){toast("请检查正确和错误数量");return;}
         Date d=new Date();
-        prefs.edit().putInt(correctKey(d),correct(d)+c).putInt(wrongKey(d),wrong(d)+w)
-            .putInt(TOTAL,prefs.getInt(TOTAL,0)+c+w).apply();
+        SharedPreferences.Editor editor=prefs.edit()
+            .putInt(correctKey(d),correct(d)+c).putInt(wrongKey(d),wrong(d)+w)
+            .putInt(TOTAL,(int)Math.min(Integer.MAX_VALUE,(long)prefs.getInt(TOTAL,0)+batch));
+        if(subject>=0&&subject<SUBJECTS.length){
+            editor.putInt(subjectCorrectKey(subject,d),subjectCorrect(subject,d)+c)
+                .putInt(subjectWrongKey(subject,d),subjectWrong(subject,d)+w);
+        }
+        editor.apply();
         showToday();
     }
     @Override public void onCreate(Bundle b){
@@ -158,7 +176,12 @@ public class MainActivity extends Activity {
         content.removeAllViews();Date today=new Date();
         int total=totalToday(today),c=correct(today),w=wrong(today),legacy=legacy(today),goal=target(today);
         int rate=(c+w)==0?0:Math.round(c*100f/(c+w));
-        content.addView(label(titleFmt.format(today)+" · 今日",14,muted,true));gap(content,12);
+        content.addView(label(titleFmt.format(today)+" · 今日",14,muted,true));gap(content,10);
+        LinearLayout cumulative=card();cumulative.setOrientation(LinearLayout.HORIZONTAL);cumulative.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout cumulativeText=vertical();cumulativeText.addView(label("累计新增题数",13,muted,true));
+        cumulativeText.addView(label(String.valueOf(prefs.getInt(TOTAL,0))+" 道",28,ink,true));
+        cumulative.addView(cumulativeText,new LinearLayout.LayoutParams(0,-2,1));
+        cumulative.addView(label("持续积累  ✦",12,blue,true));content.addView(cumulative);gap(content,12);
         LinearLayout hero=card();hero.setGravity(Gravity.CENTER_HORIZONTAL);
         hero.addView(center("今日一共做了",14,muted,true));gap(hero,2);
         hero.addView(center(String.valueOf(total),58,ink,true));
@@ -184,6 +207,17 @@ public class MainActivity extends Activity {
         TextView p2=button("错误 +10",red,Color.WHITE,()->saveBatch(0,10));
         presets.addView(p1,new LinearLayout.LayoutParams(0,dp(44),1));View sp=new View(this);presets.addView(sp,lp(10,1));presets.addView(p2,new LinearLayout.LayoutParams(0,dp(44),1));
         content.addView(presets);gap(content,18);
+        section("四科刷题统计");
+        TextView subjectHint=label("按考试科目分别记录，数字只统计已选择科目的题目。",12,muted,false);content.addView(subjectHint);gap(content,8);
+        for(int i=0;i<SUBJECTS.length;i++){
+            final int subjectIndex=i;
+            LinearLayout subjectCard=horizontal();subjectCard.setBackground(shape(Color.WHITE,16));pad(subjectCard,15,12,15,12);
+            LinearLayout subjectInfo=vertical();subjectInfo.addView(label(SUBJECTS[i],14,ink,true));
+            subjectInfo.addView(label("今日 "+(subjectCorrect(i,today)+subjectWrong(i,today))+" 道 · 对 "+subjectCorrect(i,today)+" / 错 "+subjectWrong(i,today),11,muted,false));
+            subjectCard.addView(subjectInfo,new LinearLayout.LayoutParams(0,-2,1));
+            subjectCard.addView(label(String.valueOf(subjectTotal(i)),22,blue,true));
+            content.addView(subjectCard);gap(content,7);
+        }
         section("学习概览");
         LinearLayout summary=horizontal();
         summary.addView(metric(String.valueOf(streak()),"连续学习天"),new LinearLayout.LayoutParams(0,dp(88),1));
@@ -212,15 +246,26 @@ public class MainActivity extends Activity {
         while(totalToday(c.getTime())>0&&x<36500){x++;c.add(Calendar.DAY_OF_YEAR,-1);}return x;}
     private void showBatchDialog(){
         EditText right=new EditText(this),wrongInput=new EditText(this);
+        Spinner subjectPicker=new Spinner(this);
+        ArrayAdapter<String> subjectAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+            new String[]{"不指定科目", "基础知识","相关专业知识","专业知识","专业实践能力"});
+        subjectAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        subjectPicker.setAdapter(subjectAdapter);
         right.setInputType(InputType.TYPE_CLASS_NUMBER);wrongInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         right.setSingleLine(true);wrongInput.setSingleLine(true);right.setText("0");wrongInput.setText("0");
         right.setTextSize(20);wrongInput.setTextSize(20);right.setGravity(Gravity.CENTER);wrongInput.setGravity(Gravity.CENTER);
         LinearLayout box=vertical();pad(box,20,4,20,4);
+        box.addView(label("所属科目",14,blue,true));box.addView(subjectPicker,lp(-1,48));gap(box,8);
         box.addView(label("正确数量",14,green,true));box.addView(right,lp(-1,54));gap(box,8);
         box.addView(label("错误数量",14,red,true));box.addView(wrongInput,lp(-1,54));
         TextView tip=center("例如：正确 75，错误 25 = 共 100 道",12,muted,false);box.addView(tip,lp(-1,38));
         new AlertDialog.Builder(this).setTitle("批量录入").setView(box).setNegativeButton("取消",null)
-            .setPositiveButton("保存记录",(d,which)->{try{int a=Integer.parseInt(right.getText().toString().trim());int b=Integer.parseInt(wrongInput.getText().toString().trim());saveBatch(a,b);}catch(Exception e){toast("请输入有效的整数");}}).show();
+            .setPositiveButton("保存记录",(d,which)->{try{
+                int a=Integer.parseInt(right.getText().toString().trim());
+                int b=Integer.parseInt(wrongInput.getText().toString().trim());
+                int selected=subjectPicker.getSelectedItemPosition()-1;
+                saveBatch(a,b,selected);
+            }catch(Exception e){toast("请输入有效的整数");}}).show();
     }
     private void showHistoryPage(){
         content.removeAllViews();section("历史记录");
