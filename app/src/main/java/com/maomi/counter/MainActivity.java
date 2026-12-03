@@ -35,10 +35,37 @@ public class MainActivity extends Activity {
     private String subjectWrongKey(int subject,Date d){return "subject_"+subject+"_wrong_"+keyFmt.format(d);}
     private int subjectCorrect(int subject,Date d){return prefs.getInt(subjectCorrectKey(subject,d),0);}
     private int subjectWrong(int subject,Date d){return prefs.getInt(subjectWrongKey(subject,d),0);}
-    private int subjectTotal(int subject){
-        int sum=0;Calendar cal=Calendar.getInstance();
-        for(int i=0;i<36500;i++){Date d=cal.getTime();sum+=subjectCorrect(subject,d)+subjectWrong(subject,d);cal.add(Calendar.DAY_OF_YEAR,-1);}
-        return sum;
+    private String subjectAllKey(int subject){return "subject_"+subject+"_all_time";}
+    private String subjectCorrectAllKey(int subject){return "subject_"+subject+"_correct_all_time";}
+    private String subjectWrongAllKey(int subject){return "subject_"+subject+"_wrong_all_time";}
+    private int subjectTotal(int subject){return prefs.getInt(subjectAllKey(subject),0);}
+    private void showSubjectEditDialog(int subject){
+        LinearLayout box=vertical();pad(box,20,4,20,4);
+        EditText totalInput=numberInput(subjectTotal(subject));
+        EditText correctInput=numberInput(prefs.getInt(subjectCorrectAllKey(subject),0));
+        EditText wrongInput=numberInput(prefs.getInt(subjectWrongAllKey(subject),0));
+        box.addView(label("总题数",14,blue,true));box.addView(totalInput,lp(-1,52));
+        box.addView(label("正确数",14,green,true));box.addView(correctInput,lp(-1,52));
+        box.addView(label("错误数",14,red,true));box.addView(wrongInput,lp(-1,52));
+        box.addView(label("未分类题数 = 总题数 - 正确数 - 错误数",12,muted,false));
+        new AlertDialog.Builder(this).setTitle("手动填写 · "+SUBJECTS[subject]).setView(box)
+            .setNegativeButton("取消",null).setPositiveButton("保存修改",(dialog,which)->{
+                try{
+                    int total=Integer.parseInt(totalInput.getText().toString().trim());
+                    int correctCount=Integer.parseInt(correctInput.getText().toString().trim());
+                    int wrongCount=Integer.parseInt(wrongInput.getText().toString().trim());
+                    if(total<0||correctCount<0||wrongCount<0||(long)correctCount+wrongCount>total){toast("请检查数字：正确数和错误数不能超过总题数");return;}
+                    prefs.edit().putInt(subjectAllKey(subject),total)
+                        .putInt(subjectCorrectAllKey(subject),correctCount)
+                        .putInt(subjectWrongAllKey(subject),wrongCount).apply();
+                    showToday();
+                }catch(Exception e){toast("请输入有效的整数");}
+            }).show();
+    }
+    private EditText numberInput(int value){
+        EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);input.setText(String.valueOf(value));input.setTextSize(18);
+        return input;
     }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
@@ -68,7 +95,10 @@ public class MainActivity extends Activity {
             .putInt(TOTAL,(int)Math.min(Integer.MAX_VALUE,(long)prefs.getInt(TOTAL,0)+batch));
         if(subject>=0&&subject<SUBJECTS.length){
             editor.putInt(subjectCorrectKey(subject,d),subjectCorrect(subject,d)+c)
-                .putInt(subjectWrongKey(subject,d),subjectWrong(subject,d)+w);
+                .putInt(subjectWrongKey(subject,d),subjectWrong(subject,d)+w)
+                .putInt(subjectAllKey(subject),(int)Math.min(Integer.MAX_VALUE,(long)subjectTotal(subject)+batch))
+                .putInt(subjectCorrectAllKey(subject),(int)Math.min(Integer.MAX_VALUE,(long)prefs.getInt(subjectCorrectAllKey(subject),0)+c))
+                .putInt(subjectWrongAllKey(subject),(int)Math.min(Integer.MAX_VALUE,(long)prefs.getInt(subjectWrongAllKey(subject),0)+w));
         }
         editor.apply();
         showToday();
@@ -208,7 +238,7 @@ public class MainActivity extends Activity {
         presets.addView(p1,new LinearLayout.LayoutParams(0,dp(44),1));View sp=new View(this);presets.addView(sp,lp(10,1));presets.addView(p2,new LinearLayout.LayoutParams(0,dp(44),1));
         content.addView(presets);gap(content,18);
         section("四科刷题统计");
-        TextView subjectHint=label("按考试科目分别记录，数字只统计已选择科目的题目。",12,muted,false);content.addView(subjectHint);gap(content,8);
+        TextView subjectHint=label("可以手动填写总题数、正确数和错误数；日常批量录入也会自动累计。",12,muted,false);content.addView(subjectHint);gap(content,8);
         for(int i=0;i<SUBJECTS.length;i++){
             final int subjectIndex=i;
             LinearLayout subjectCard=horizontal();subjectCard.setBackground(shape(Color.WHITE,16));pad(subjectCard,15,12,15,12);
@@ -216,6 +246,9 @@ public class MainActivity extends Activity {
             subjectInfo.addView(label("今日 "+(subjectCorrect(i,today)+subjectWrong(i,today))+" 道 · 对 "+subjectCorrect(i,today)+" / 错 "+subjectWrong(i,today),11,muted,false));
             subjectCard.addView(subjectInfo,new LinearLayout.LayoutParams(0,-2,1));
             subjectCard.addView(label(String.valueOf(subjectTotal(i)),22,blue,true));
+            TextView editSubject=center("编辑",12,blue,true);pad(editSubject,10,8,2,8);
+            editSubject.setOnClickListener(v->showSubjectEditDialog(subjectIndex));
+            subjectCard.addView(editSubject);
             content.addView(subjectCard);gap(content,7);
         }
         section("学习概览");
