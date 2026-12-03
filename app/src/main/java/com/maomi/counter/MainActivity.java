@@ -358,8 +358,22 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("每日目标").setView(e).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{try{int v=Integer.parseInt(e.getText().toString());if(v>0&&v<=100000){prefs.edit().putInt(GOAL,v).putInt(goalKey(new Date()),v).apply();showSettings();}else toast("请输入合理的目标");}catch(Exception ex){toast("请输入有效目标");}}).show();
         });box.addView(goal,lp(-1,46));content.addView(box);gap(content,12);
         TextView reset=button("重置今天的记录",red,Color.WHITE,()->new AlertDialog.Builder(this).setTitle("确定重置今天？")
-            .setMessage("今天的正确数和错误数都会清零，并从累计新增题数中扣除。旧版未分类记录会保留。")
-            .setNegativeButton("取消",null).setPositiveButton("重置",(d,w)->{Date now=new Date();int n=correct(now)+wrong(now);prefs.edit().putInt(correctKey(now),0).putInt(wrongKey(now),0).putInt(TOTAL,Math.max(0,prefs.getInt(TOTAL,0)-n)).apply();showSettings();}).show());
+            .setMessage("今天的正确数和错误数都会清零，并从累计新增题数中扣除；各科目的今日记录和累计数也会同步扣减。旧版未分类记录会保留。")
+            .setNegativeButton("取消",null).setPositiveButton("重置",(d,w)->{
+                Date now=new Date();int n=correct(now)+wrong(now);
+                SharedPreferences.Editor editor=prefs.edit()
+                    .putInt(correctKey(now),0).putInt(wrongKey(now),0)
+                    .putInt(TOTAL,Math.max(0,prefs.getInt(TOTAL,0)-n));
+                for(int i=0;i<SUBJECTS.length;i++){
+                    int sc=subjectCorrect(i,now),sw=subjectWrong(i,now);
+                    if(sc+sw<=0)continue;
+                    editor.putInt(subjectCorrectKey(i,now),0).putInt(subjectWrongKey(i,now),0)
+                        .putInt(subjectAllKey(i),Math.max(0,subjectTotal(i)-(sc+sw)))
+                        .putInt(subjectCorrectAllKey(i),Math.max(0,prefs.getInt(subjectCorrectAllKey(i),0)-sc))
+                        .putInt(subjectWrongAllKey(i),Math.max(0,prefs.getInt(subjectWrongAllKey(i),0)-sw));
+                }
+                editor.apply();showSettings();
+            }).show());
         content.addView(reset,lp(-1,48));
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
