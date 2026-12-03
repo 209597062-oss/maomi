@@ -41,26 +41,42 @@ public class MainActivity extends Activity {
     private int subjectTotal(int subject){return prefs.getInt(subjectAllKey(subject),0);}
     private void showSubjectEditDialog(int subject){
         LinearLayout box=vertical();pad(box,20,4,20,4);
-        EditText totalInput=numberInput(subjectTotal(subject));
         EditText correctInput=numberInput(prefs.getInt(subjectCorrectAllKey(subject),0));
         EditText wrongInput=numberInput(prefs.getInt(subjectWrongAllKey(subject),0));
-        box.addView(label("总题数",14,blue,true));box.addView(totalInput,lp(-1,52));
+        TextView totalPreview=center("合计：0 道",18,blue,true);
+        Runnable updateTotal=()->{
+            int c=0,w=0;
+            try{c=Integer.parseInt(correctInput.getText().toString().trim());}catch(Exception ignored){}
+            try{w=Integer.parseInt(wrongInput.getText().toString().trim());}catch(Exception ignored){}
+            totalPreview.setText("合计："+(c+w)+" 道");
+        };
+        correctInput.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int count,int after){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){updateTotal.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        wrongInput.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int count,int after){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){updateTotal.run();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
         box.addView(label("正确数",14,green,true));box.addView(correctInput,lp(-1,52));
         box.addView(label("错误数",14,red,true));box.addView(wrongInput,lp(-1,52));
-        box.addView(label("未分类题数 = 总题数 - 正确数 - 错误数",12,muted,false));
+        gap(box,8);box.addView(totalPreview,lp(-1,42));
         new AlertDialog.Builder(this).setTitle("手动填写 · "+SUBJECTS[subject]).setView(box)
             .setNegativeButton("取消",null).setPositiveButton("保存修改",(dialog,which)->{
                 try{
-                    int total=Integer.parseInt(totalInput.getText().toString().trim());
                     int correctCount=Integer.parseInt(correctInput.getText().toString().trim());
                     int wrongCount=Integer.parseInt(wrongInput.getText().toString().trim());
-                    if(total<0||correctCount<0||wrongCount<0||(long)correctCount+wrongCount>total){toast("请检查数字：正确数和错误数不能超过总题数");return;}
+                    if(correctCount<0||wrongCount<0||(long)correctCount+wrongCount>10000000L){toast("请填写有效的非负整数");return;}
+                    int total=correctCount+wrongCount;
                     prefs.edit().putInt(subjectAllKey(subject),total)
                         .putInt(subjectCorrectAllKey(subject),correctCount)
                         .putInt(subjectWrongAllKey(subject),wrongCount).apply();
                     showToday();
                 }catch(Exception e){toast("请输入有效的整数");}
             }).show();
+        updateTotal.run();
     }
     private EditText numberInput(int value){
         EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_NUMBER);
